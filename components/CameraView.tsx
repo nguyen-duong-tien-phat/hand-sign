@@ -11,6 +11,7 @@ export default function CameraView() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const take = useRef<Take | null>(null);
+  const handSeen = useRef(false); // was a hand in the latest frame? read by the measure button
   const [status, setStatus] = useState("Đang khởi động camera và model…");
   const [stats, setStats] = useState({ fps: 0, ms: 0, lost: 0, frames: 0, hand: "-" });
   const [jitter, setJitter] = useState("");
@@ -75,6 +76,7 @@ export default function CameraView() {
 
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           const hand = res.landmarks[0];
+          handSeen.current = !!hand;
           if (hand) {
             draw.drawConnectors(hand, HandLandmarker.HAND_CONNECTIONS, { color: "#22d3ee", lineWidth: 3 });
             draw.drawLandmarks(hand, { color: "#f43f5e", radius: 3 });
@@ -137,18 +139,22 @@ export default function CameraView() {
           <Stat k="FPS" v={stats.fps} />
           <Stat k="ms/khung" v={stats.ms} />
           <Stat k="mất tay" v={`${stats.lost}/${stats.frames}`} />
-          <Stat k="tay (nhãn gốc)" v={stats.hand} />
+          <Stat k="tay" v={stats.hand} />
         </dl>
         <button
           className="rounded-full bg-white px-4 py-2 text-sm font-medium text-black hover:bg-zinc-200 disabled:opacity-50"
           disabled={remaining !== null}
           onClick={() => {
+            if (!handSeen.current) {
+              setJitter("Chưa thấy tay. Đưa tay ra trước camera rồi bấm lại.");
+              return;
+            }
             setJitter("");
             setRemaining(JITTER_MS / 1000);
             take.current = { start: performance.now(), frames: [], total: 0 };
           }}
         >
-          {remaining === null ? "Đo jitter 10 giây" : "Đang đo… giữ tay yên"}
+          {remaining === null ? "Đo jitter" : "Đang đo… giữ tay yên"}
         </button>
         {/* result of the last take; cleared when a new one starts */}
         {jitter && <pre className="whitespace-pre-wrap border-t border-white/15 pt-3 text-sm">{jitter}</pre>}
