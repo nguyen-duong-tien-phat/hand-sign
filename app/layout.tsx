@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Hand Sign",
   description: "Demo nhận diện cử chỉ tay (VSL) chạy trên trình duyệt",
+  icons: { icon: "/icon.svg" },
+  openGraph: {
+    images: [{ url: "/thumbnail.png", width: 1200, height: 630, alt: "Hand Sign" }],
+  },
+  twitter: { card: "summary_large_image", images: ["/thumbnail.png"] },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
