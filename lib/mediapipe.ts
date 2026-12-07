@@ -13,9 +13,10 @@ export async function createLandmarker() {
       numHands: 1,
     });
   try {
-    return await make("GPU");
+    return { landmarker: await make("GPU"), delegate: "GPU" as const };
   } catch {
-    return make("CPU"); // some browsers/machines have no usable WebGL
+    // some browsers/machines have no usable WebGL
+    return { landmarker: await make("CPU"), delegate: "CPU" as const };
   }
 }
 

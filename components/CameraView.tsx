@@ -15,6 +15,7 @@ export default function CameraView() {
   const [status, setStatus] = useState("Đang khởi động camera và model…");
   const [stats, setStats] = useState({ fps: 0, ms: 0, lost: 0, frames: 0, hand: "-" });
   const [jitter, setJitter] = useState("");
+  const [delegate, setDelegate] = useState("-");
   const [remaining, setRemaining] = useState<number | null>(null); // seconds left in a jitter take
   const [ratio, setRatio] = useState(16 / 9);
 
@@ -50,8 +51,9 @@ export default function CameraView() {
         if (!stop) return;
         stopCam = stop;
         const { createLandmarker, DrawingUtils, HandLandmarker } = await import("@/lib/mediapipe");
-        const lm = await createLandmarker();
+        const { landmarker: lm, delegate } = await createLandmarker();
         if (cancelled) return lm.close();
+        setDelegate(delegate);
         landmarker = lm;
 
         setRatio(video.videoWidth / video.videoHeight);
@@ -140,6 +142,7 @@ export default function CameraView() {
           <Stat k="ms/khung" v={stats.ms} />
           <Stat k="mất tay" v={`${stats.lost}/${stats.frames}`} />
           <Stat k="tay" v={stats.hand} />
+          <Stat k="chạy trên" v={delegate} />
         </dl>
         <button
           className="rounded-full bg-white px-4 py-2 text-sm font-medium text-black hover:bg-zinc-200 disabled:opacity-50"
