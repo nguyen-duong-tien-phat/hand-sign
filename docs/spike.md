@@ -30,7 +30,7 @@ The two takes differ ~3x with identical code, so the spread is mostly between ta
 
 - [x] Lost-frame behaviour (rotate, frame edge, partial occlusion, fist): owner reports tracking stays OK. Qualitative only, no per-gesture lost-frame counts recorded
 - [x] Reopen the page 10 times: owner ran it and reported no problems (no stream or console details recorded)
-- [ ] Phone browser (camera, portrait, selfie mirroring)
+- [x] Phone browser (camera, portrait, selfie mirroring): owner tested on the deployed build and reported OK (no numbers recorded)
 - [x] Deployed build on Vercel: production build READY, wasm (`application/wasm`, 14.9 MB), JS glue and `hand_landmarker.task` (7.8 MB) all served 200 from `/mediapipe/`
 - [x] Deployed build: camera and skeleton work over HTTPS in a real browser (owner ran take 2 there)
 - [x] Which delegate ran: GPU on the owner's laptop (panel label). The 60 FPS / ~9 ms numbers above are GPU numbers; CPU fallback not measured
