@@ -42,3 +42,6 @@ next-env.d.ts
 
 # mediapipe wasm is copied from node_modules on postinstall (keeps JS and wasm versions in sync)
 /public/mediapipe/wasm
+/graphify-out
+# local Claude Code settings and knowledge graph output: never commit
+/.claude/
