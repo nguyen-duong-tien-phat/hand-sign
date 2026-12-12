@@ -25,7 +25,7 @@
 - **Private by design.** Camera frames are processed in the browser with WebAssembly and WebGL. There is no backend, no upload and no account.
 - **Real-time on a laptop.** 60 FPS at about 9 ms per frame on the GPU, tracking 21 landmarks of one hand at 1280x720. Also tested in a phone browser.
 - **Measures its own noise.** A built-in 10-second jitter test reports how much each landmark wobbles when the hand is held still, so later design choices (smoothing, thresholds) rest on numbers.
-- **Honest about what it is.** The project rules in [docs/PLAN.md](docs/PLAN.md) require split-by-person evaluation and forbid calling any sign verified without a Deaf or VSL reviewer.
+- **Honest about what it is.** The project rules in [docs/PLAN.md](docs/PLAN.md) require held-out evaluation (never a random frame split) and forbid calling any sign verified without a Deaf or VSL reviewer.
 
 ## Tech stack
 
@@ -76,6 +76,7 @@ Measured on one laptop with one person (GPU delegate); two 10-second takes holdi
 
 - Only hand tracking exists so far; there is **no sign classifier or dataset yet**.
 - Numbers above come from one person on one machine. The two jitter takes differ by about 3x, so treat them as a range.
+- A solo project: all data will come from one signer (the author), so results will not say how well it works for other people, and the recordings are imitations of a reference, not native signing.
 - No Vietnamese Sign Language reviewer has been involved yet. Southern variant first; Northern is out of scope for now.
 
 ## Run locally
@@ -91,7 +92,7 @@ Camera access needs `localhost` or HTTPS.
 
 ## Roadmap
 
-1. **Phase 1:** `/collect` page to record landmark data (no video stored), KNN vs MLP, leave-one-person-out evaluation, an "other" class so the demo can say "not a sign".
+1. **Phase 1:** `/collect` page to record landmark data (no video stored), KNN vs MLP, leave-one-session-out evaluation, an "other" class so the demo can say "not a sign".
 2. **Phase 3:** learning mode with a similarity score and per-finger feedback.
 3. **Phase 4:** results tables by condition (hand, lighting, distance), error analysis, demo GIF.
 4. **v2:** moving signs.
