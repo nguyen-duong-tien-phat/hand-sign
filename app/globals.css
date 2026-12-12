@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Single dark theme. All colors live here so a re-theme is one edit. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: #050505; /* page */
+  --color-panel: #0b0b0c; /* frame, draft box */
+  --color-surface: #131314; /* chat column */
+  --color-raised: #1b1b1d; /* bubbles, letter tiles */
+  --color-bubble: #1b1b1d;
+  --color-fg: #f2f2f2;
+  --color-fg-2: #a3a3a3;
+  --color-fg-3: #8a8a8a;
+  --color-amber: #ffb020;
+  --color-burnt: #c25e00; /* fills only, never text */
+  --color-sim: #a3a3a3; /* similarity text, paired with an amber dot */
+  --color-danger: #f2a0a0; /* error state only */
+  --color-line: rgb(255 255 255 / 0.08);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 2px;
 }
