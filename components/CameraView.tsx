@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { startCamera } from "@/lib/camera";
 import { classify, classifierReady } from "@/lib/classify";
 
-const HOLD_MS = 1000; // a letter enters the text after this long a stable hold
-const MIN_SIMILARITY = 0.6; // below this a frame counts as "no sign"
-// shortcut: fixed 150 ms grace for a flickering prediction, tune per model once real classifier noise is measured
-const GRACE_MS = 150;
+import { initialState, progress, step as composeStep, type ComposeState } from "@/lib/compose";
 
 type Status = "loading" | "ready" | "denied" | "error" | "model" | "runtime";
-type Letter = { letter: string; similarity: number };
+type Letter = { letter: string; similarity: number; second?: number };
+const DEV = process.env.NODE_ENV !== "production";
 type Copy = "ok" | "fail" | null;
 
 const pct = (s: number) => `${Math.round(s * 100)}%`;
@@ -40,8 +38,25 @@ export default function CameraView() {
     // counters and hold logic live in a plain object: setState 30x/s would re-render for nothing
     const m = {
       frames: 0, lost: 0, win: 0, winMs: 0, winStart: performance.now(), hand: "—", seen: false,
-      cur: null as Letter | null, since: 0, committed: false, missSince: 0,
+      c: initialState as ComposeState, key: null as string | null,
     };
+
+    // dev-only stand-in for the missing classifier: hold a letter key to feed it into the same hold logic
+    let offKey: (() => void) | undefined;
+    if (DEV) {
+      const onKey = (down: boolean) => (e: KeyboardEvent) => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/\p{L}/u.test(e.key)) return;
+        m.key = down ? e.key.toUpperCase() : null;
+      };
+      const kd = onKey(true);
+      const ku = onKey(false);
+      window.addEventListener("keydown", kd);
+      window.addEventListener("keyup", ku);
+      offKey = () => {
+        window.removeEventListener("keydown", kd);
+        window.removeEventListener("keyup", ku);
+      };
+    }
 
     const timer = setInterval(() => {
       const now = performance.now();
@@ -52,7 +67,7 @@ export default function CameraView() {
         hand: m.hand,
         seen: m.seen,
       });
-      setLive(m.cur && { ...m.cur, committed: m.committed });
+      setLive(m.c.cur && { ...m.c.cur, committed: m.c.committed });
       m.win = m.winMs = 0;
       m.winStart = now;
     }, 500);
@@ -99,36 +114,19 @@ export default function CameraView() {
             draw.drawLandmarks(hand, { color: "#ffb020", radius: 3 });
             const h = res.handedness[0][0];
             m.hand = h.categoryName === "Left" ? "trái" : "phải";
-            const p = classify(hand);
-            if (p && p.similarity >= MIN_SIMILARITY) pred = p;
+            pred = classify(hand);
           } else {
             m.lost++;
             m.hand = "—";
           }
 
-          // Hold: same letter continuously for HOLD_MS. A committed letter must be released
-          // (hand lost or another letter) before it can repeat, so one hold never types twice.
-          if (!pred) {
-            m.missSince ||= t0;
-            if (t0 - m.missSince >= GRACE_MS) {
-              m.cur = null;
-              m.committed = false;
-            }
-          } else if (!m.cur || m.cur.letter !== pred.letter) {
-            m.missSince = 0;
-            m.cur = pred;
-            m.since = t0;
-            m.committed = false;
-          } else {
-            m.missSince = 0;
-            m.cur = pred;
-            if (!m.committed && t0 - m.since >= HOLD_MS) {
-              m.committed = true;
-              setText((t) => t + pred.letter);
-            }
-          }
+          if (DEV && m.key) pred = { letter: m.key, similarity: 1 };
+          const tMs = video.currentTime * 1000;
+          const r = composeStep(m.c, pred, tMs);
+          m.c = r.state;
+          if (r.commit) setText((t) => t + r.commit);
           const bar = holdBarRef.current; // re-read: the element remounts when status changes
-          if (bar) bar.style.transform = `scaleX(${m.cur && !m.committed ? Math.min(1, (t0 - m.since) / HOLD_MS) : m.committed ? 1 : 0})`;
+          if (bar) bar.style.transform = `scaleX(${progress(m.c, tMs)})`;
           } catch {
             cancelAnimationFrame(raf);
             stopCam?.(); // safe to repeat in cleanup
@@ -148,6 +146,7 @@ export default function CameraView() {
       ac.abort();
       cancelAnimationFrame(raf);
       clearInterval(timer);
+      offKey?.();
       landmarker?.close();
       stopCam?.();
     };
@@ -285,6 +284,7 @@ export default function CameraView() {
 
           <p className="flex-none px-4 pb-3 pt-2 text-xs text-fg-3">
             Demo chưa kiểm duyệt, VSL miền Nam, không phải công cụ dịch. Kết quả từ một người ký, chưa kiểm tra trên người khác.
+            {DEV && " [dev] Giữ một phím chữ 1 giây để thay cho mô hình."}
           </p>
         </div>
 

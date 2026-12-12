@@ -6,6 +6,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true, // scripts/compose.check.mts imports lib/compose.ts for node's type stripping
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
