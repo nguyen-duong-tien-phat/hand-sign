@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --experimental-strip-types --no-warnings --test scripts/compose.check.mts scripts/features.check.mts",
+    "test:train": "node --experimental-strip-types --no-warnings scripts/train.check.mts",
+    "train": "uv run scripts/train.py",
     "postinstall": "mkdir -p public/mediapipe && cp -R node_modules/@mediapipe/tasks-vision/wasm public/mediapipe/"
   },
   "dependencies": {

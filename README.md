@@ -4,7 +4,7 @@
 
 # Hand Sign
 
-**An in-browser demo that tracks your hand through the webcam, built toward recognising Vietnamese Sign Language (Southern variant) fingerspelling. Everything runs on your device; video never leaves the browser.**
+**An in-browser demo that tracks your hand through the webcam, built to type Vietnamese text by fingerspelling the letters of the national sign alphabet. Everything runs on your device; video never leaves the browser.**
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
@@ -18,13 +18,14 @@
 ![Demo](docs/images/demo.gif)
 -->
 
-> **Status:** Phase 0 is done and deployed: live 21-point hand tracking with built-in performance and noise measurement. The sign classifier, data collector and learning mode are next (see [Roadmap](#roadmap)). This is a gesture-recognition demo, **not a translator**, and no sign is treated as verified until a Vietnamese Sign Language user has reviewed it.
+> **Status:** everything is built except the data. Hand tracking, the text composer, the recording page, the trainer and the in-browser classifier work; **no real recordings exist yet, so the shipped model file is empty and the app says so instead of guessing**. This is a gesture-recognition demo, **not a translator**, and no sign is treated as verified until a Vietnamese Sign Language user has reviewed it.
 
 ## Highlights
 
 - **Private by design.** Camera frames are processed in the browser with WebAssembly and WebGL. There is no backend, no upload and no account.
 - **Real-time on a laptop.** 60 FPS at about 9 ms per frame on the GPU, tracking 21 landmarks of one hand at 1280x720. Also tested in a phone browser.
-- **Measures its own noise.** A built-in 10-second jitter test reports how much each landmark wobbles when the hand is held still, so later design choices (smoothing, thresholds) rest on numbers.
+- **Whole ML pipeline in one repo.** Record landmarks at `/collect`, train with one command, and the browser runs the exported weights with about 20 lines of TypeScript. No ML runtime in the bundle.
+- **Built for Vietnamese.** Letters commit after a 1-second hold; circumflex, horn and tone marks are applied to the right letter and always stored as Unicode NFC.
 - **Honest about what it is.** The project rules in [docs/PLAN.md](docs/PLAN.md) require held-out evaluation (never a random frame split) and forbid calling any sign verified without a Deaf or VSL reviewer.
 
 ## Tech stack
@@ -34,7 +35,7 @@
 | App | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 | Client-only camera page, one-click Vercel deploys |
 | Hand tracking | `@mediapipe/tasks-vision` 1.3.0, pretrained Hand Landmarker (Apache 2.0) | Production-grade 21-point landmarks in the browser; the project's own work is the data and classifier on top |
 | Hosting | Vercel (Hobby), auto-deploy from `main` | HTTPS is required for camera access |
-| Planned | KNN in TypeScript, small MLP trained in Python and exported as JSON | No heavy ML runtime in the bundle |
+| Classifier | KNN baseline and a small MLP (64, 32) in scikit-learn, exported as JSON (about 70 KB) | No heavy ML runtime in the bundle |
 
 ## Architecture
 
@@ -44,7 +45,11 @@ flowchart LR
   Video -->|each new frame| HL[HandLandmarker<br/>WASM + WebGL]
   HL -->|21 landmarks| Loop[requestAnimationFrame loop]
   Loop --> Canvas[Canvas skeleton overlay]
-  Loop --> Panel[Panel: FPS, ms, lost frames,<br/>GPU/CPU, jitter]
+  Loop --> Feat[normalise: position, size,<br/>left/right hand]
+  Feat --> MLP[MLP forward pass] --> Hold[1 s hold rules] --> Text[Text editor + marks]
+  Loop -->|/collect| DB[(IndexedDB)] --> File[Session JSON]
+  File -->|offline| Train[train.py<br/>leave-one-session-out]
+  Train -->|parity check, then letters.json| MLP
   subgraph Vercel[Vercel static hosting]
     Files[wasm runtime +<br/>hand_landmarker.task]
   end
@@ -59,7 +64,11 @@ MediaPipe runs two small models: a palm detector finds the hand, then a landmark
 
 **Keeping the WASM runtime and the JS in sync.** MediaPipe's JS and wasm must be the same version. A `postinstall` script copies the wasm from `node_modules` into `public/` (git-ignored), and the package version is pinned, so they cannot drift. Verified on the deployed site: wasm is served as `application/wasm`.
 
-**Mirrored view versus model coordinates.** The preview is mirrored like a selfie, but the model expects raw frames and its Left/Right labels assume a mirrored image. The video and canvas share one mirrored wrapper, so the overlay stays aligned while landmarks stay in raw coordinates for later feature extraction. Handedness is normalised in one place in the next phase.
+**Mirrored view versus model coordinates.** The preview is mirrored like a selfie, but the model expects raw frames and its Left/Right labels assume a mirrored image. The video and canvas share one mirrored wrapper, so the overlay stays aligned while landmarks stay in raw coordinates for later feature extraction. Handedness is normalised in one function, `features()`, used by both recording and live input.
+
+**Python and TypeScript must agree.** Features are computed twice, in numpy for training and in TypeScript for live use. The trainer runs the TypeScript code on 50 recorded frames and refuses to write a model if any probability differs by more than 1e-4.
+
+**Honest scores from one signer.** Frames of one take are near-duplicates, so a random split looks great and means nothing. The trainer splits by recording session, prints the random-split score next to it to show the gap, and only accepts a final session that was never in the tuning files.
 
 ## Results
 
@@ -74,10 +83,11 @@ Measured on one laptop with one person (GPU delegate); two 10-second takes holdi
 
 ## Limitations
 
-- Only hand tracking exists so far; there is **no sign classifier or dataset yet**.
+- **No dataset yet, so no accuracy number.** The pipeline has only been tested on synthetic hands and stock photos; [docs/results.md](docs/results.md) stays empty until real sessions are recorded.
+- Static signs only: 23 letters, the circumflex and the horn. The breve and the five tones are moving signs in the national chart, so they are buttons on screen.
 - Numbers above come from one person on one machine. The two jitter takes differ by about 3x, so treat them as a range.
 - A solo project: all data will come from one signer (the author), so results will not say how well it works for other people, and the recordings are imitations of a reference, not native signing.
-- No Vietnamese Sign Language reviewer has been involved yet. Southern variant first; Northern is out of scope for now.
+- No Vietnamese Sign Language reviewer has been involved yet. The handshapes follow the chart in Circular 17/2020/TT-BGDĐT, a national standard; whether Ho Chi Minh City signers use the same shapes is not confirmed.
 
 ## Run locally
 
@@ -88,14 +98,21 @@ npm install        # postinstall copies the MediaPipe wasm into public/
 npm run dev        # open http://localhost:3000 and allow the camera
 ```
 
-Camera access needs `localhost` or HTTPS.
+Camera access needs `localhost` or HTTPS. In development you can hold a letter key instead of signing.
+
+```bash
+npm test                           # hold rules, marks, features, classifier
+npm run test:train                 # whole pipeline on synthetic data (needs uv)
+npm run train -- data/raw/*.json   # train on sessions exported from /collect
+```
+
+Recording steps: [docs/protocol.md](docs/protocol.md).
 
 ## Roadmap
 
-1. **Phase 1:** `/collect` page to record landmark data (no video stored), KNN vs MLP, leave-one-session-out evaluation, an "other" class so the demo can say "not a sign".
-2. **Phase 3:** learning mode with a similarity score and per-finger feedback.
-3. **Phase 4:** results tables by condition (hand, lighting, distance), error analysis, demo GIF.
-4. **v2:** moving signs.
+1. Record 6 sessions, train, publish the numbers and a demo GIF.
+2. Review of the handshapes by a Vietnamese Sign Language user.
+3. Later: learning mode with per-finger feedback, moving signs (breve, tones).
 
 Details: [docs/PLAN.md](docs/PLAN.md).
 
@@ -105,4 +122,4 @@ Details: [docs/PLAN.md](docs/PLAN.md).
 
 GitHub: [nguyen-duong-tien-phat](https://github.com/nguyen-duong-tien-phat)
 
-<!-- TODO: add a LICENSE file (the plan says MIT) and a license badge -->
+Code licence: [MIT](LICENSE).

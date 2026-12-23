@@ -1,0 +1,135 @@
+{
+  "source": {
+    "title": "Thông tư 17/2020/TT-BGDĐT, phụ lục, mục II: Bảng kí hiệu chữ cái và các dấu thanh",
+    "url": "https://hoatieu.vn/phap-luat/thong-tu-17-2020-tt-bgddt-quy-dinh-chuan-ve-ngon-ngu-ky-hieu-cho-nguoi-khuyet-tat-202400",
+    "region": "national standard, not region-labelled",
+    "page": 4
+  },
+  "signs": [
+    {
+      "id": "A",
+      "shape": "Nắm tay, bốn ngón gập xuống, ngón cái dựng áp cạnh ngón trỏ, lòng bàn tay hướng ra ngoài.",
+      "verified": false
+    },
+    {
+      "id": "B",
+      "shape": "Bốn ngón duỗi thẳng lên, ngón cái gập ngang lòng bàn tay, lòng bàn tay hướng ra ngoài.",
+      "verified": false
+    },
+    {
+      "id": "C",
+      "shape": "Bốn ngón khép và cong, ngón cái mở ra phía dưới, tạo hình chữ C.",
+      "verified": false
+    },
+    {
+      "id": "D",
+      "shape": "Ngón trỏ duỗi thẳng lên, ba ngón còn lại cong chạm đầu ngón cái.",
+      "verified": false
+    },
+    {
+      "id": "Đ",
+      "shape": "Như chữ D nhưng ngón trỏ cong lại như móc câu.",
+      "verified": false
+    },
+    {
+      "id": "E",
+      "shape": "Bốn ngón gập, đầu ngón hướng ra trước, ngón cái gập vào lòng bàn tay phía dưới.",
+      "verified": false
+    },
+    {
+      "id": "G",
+      "shape": "Ngón trỏ duỗi chỉ ngang, các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "H",
+      "shape": "Ngón trỏ và ngón giữa duỗi, tách nhau, một ngón chỉ lên, một ngón chếch ra trước; các ngón còn lại gập.",
+      "verified": false
+    },
+    {
+      "id": "I",
+      "shape": "Ngón út duỗi thẳng lên, các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "K",
+      "shape": "Ngón trỏ chỉ lên, ngón giữa duỗi ngang ra trước, ngón cái dựng giữa hai ngón.",
+      "verified": false
+    },
+    {
+      "id": "L",
+      "shape": "Ngón trỏ chỉ lên, ngón cái duỗi ngang, tạo hình chữ L; các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "M",
+      "shape": "Ba ngón trỏ, giữa, áp út duỗi, chúc xuống dưới, mu bàn tay hướng ra ngoài.",
+      "verified": false
+    },
+    {
+      "id": "N",
+      "shape": "Hai ngón trỏ và giữa duỗi, chúc xuống dưới, mu bàn tay hướng ra ngoài.",
+      "verified": false
+    },
+    {
+      "id": "O",
+      "shape": "Các ngón cong lại chạm đầu ngón cái, tạo hình tròn.",
+      "verified": false
+    },
+    {
+      "id": "P",
+      "shape": "Bàn tay úp, ngón trỏ duỗi ngang, ngón giữa chỉ xuống dưới.",
+      "verified": false
+    },
+    {
+      "id": "Q",
+      "shape": "Bàn tay úp, ngón trỏ và ngón cái cong, cùng chúc xuống dưới, tách nhau; các ngón còn lại gập.",
+      "verified": false
+    },
+    {
+      "id": "R",
+      "shape": "Bàn tay nằm ngang, ngón trỏ và ngón giữa duỗi ngang, khép sát nhau; các ngón còn lại gập.",
+      "verified": false
+    },
+    {
+      "id": "S",
+      "shape": "Ngón trỏ cong, đầu ngón chạm ngón cái duỗi ra trước; các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "T",
+      "shape": "Ngón trỏ và ngón cái chạm nhau, ba ngón còn lại duỗi lên và xòe ra.",
+      "verified": false
+    },
+    {
+      "id": "U",
+      "shape": "Ngón trỏ và ngón giữa duỗi thẳng lên, khép sát nhau; các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "V",
+      "shape": "Ngón trỏ và ngón giữa duỗi lên, tách thành hình chữ V; các ngón còn lại nắm.",
+      "verified": false
+    },
+    {
+      "id": "X",
+      "shape": "Nắm tay, ngón trỏ cong như móc câu, ngón cái dựng áp phía trong ngón trỏ.",
+      "verified": false
+    },
+    {
+      "id": "Y",
+      "shape": "Ngón cái và ngón út duỗi ra hai bên, ba ngón giữa gập.",
+      "verified": false
+    },
+    {
+      "id": "mũ",
+      "shape": "Ngón trỏ và ngón giữa tách nhau, cùng cong lại; các ngón còn lại nắm. Dùng cho Â, Ê, Ô.",
+      "verified": false
+    },
+    {
+      "id": "móc",
+      "shape": "Ngón trỏ cong như móc câu, các ngón còn lại nắm chặt. Dùng cho Ơ, Ư.",
+      "verified": false
+    }
+  ]
+}

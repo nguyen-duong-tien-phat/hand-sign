@@ -43,5 +43,8 @@ next-env.d.ts
 # mediapipe wasm is copied from node_modules on postinstall (keeps JS and wasm versions in sync)
 /public/mediapipe/wasm
 /graphify-out
+# recorded landmarks belong to the people who recorded them
+/data/raw
+/data/final
 # local Claude Code settings and knowledge graph output: never commit
 /.claude/

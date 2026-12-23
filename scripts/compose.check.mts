@@ -1,6 +1,6 @@
-// Run: node --experimental-strip-types scripts/compose.check.mts
+// Run: npm test
 import assert from "node:assert/strict";
-import { initialState, step, GRACE_MS, HOLD_MS, type ComposeState, type Sample } from "../lib/compose.ts";
+import { applyMark, initialState, insert, step, GRACE_MS, HOLD_MS, MAX_GAP_MS, type ComposeState, type Sample } from "../lib/compose.ts";
 
 // feed one sample per 33 ms from t0 until t1, return the committed letters
 function run(s: ComposeState, p: Sample | null, t0: number, t1: number) {
@@ -39,5 +39,25 @@ assert.deepEqual(run(r.s, B, 833, 833 + HOLD_MS - 40).out, []);
 assert.deepEqual(run(initialState, { letter: "A", similarity: 0.55 }, 0, 3000).out, []);
 assert.deepEqual(run(initialState, { letter: "A", similarity: 0.9, second: 0.75 }, 0, 3000).out, []);
 assert.deepEqual(run(initialState, { letter: "A", similarity: 0.6, second: 0.35 }, 0, 1200).out, ["A"]);
+
+// nobody saw the hand during a long gap (hidden tab), so the hold starts over; same when the camera clock restarts
+r = run(initialState, A, 0, 900);
+assert.deepEqual(run(r.s, A, 900 + MAX_GAP_MS + 1, 900 + MAX_GAP_MS + HOLD_MS - 40).out, []);
+assert.deepEqual(run(r.s, A, 10, HOLD_MS - 40).out, []);
+
+// marks: last letter that can carry it, one shape + one tone, same mark again removes it, always NFC
+assert.equal(applyMark("TOAN", "sắc"), "TOÁN");
+assert.equal(applyMark("VIET", "mũ"), "VIÊT");
+assert.equal(applyMark("VIÊT", "nặng"), "VIỆT");
+assert.equal(applyMark("VIỆT", "mũ"), "VIẸT");
+assert.equal(applyMark("Ấ", "huyền"), "Ầ");
+assert.equal(applyMark("Ấ", "trăng"), "Ắ");
+assert.equal(applyMark("ƯƠ", "móc"), "ƯO");
+assert.equal(applyMark("Á", "sắc"), "A");
+assert.equal(applyMark("MA B", "sắc"), "MA B"); // never reaches into the previous word
+assert.equal(applyMark("", "sắc"), "");
+assert.equal(insert("U", "móc"), "Ư");
+assert.equal(insert("Ư", "Đ"), "ƯĐ");
+assert.equal(applyMark("ỆỮ", "hỏi").normalize("NFC"), applyMark("ỆỮ", "hỏi"));
 
 console.log("compose: ok");

@@ -1,0 +1,32 @@
+name: Sửa ký hiệu / Sign correction
+description: Một chữ cái được mô tả hoặc nhận dạng sai / A letter is described or recognised wrongly
+labels: [needs-triage]
+body:
+  - type: input
+    id: sign
+    attributes:
+      label: Chữ hoặc dấu / Letter or mark
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: Hình tay đúng là gì? / What is the correct handshape?
+      description: Mô tả hoặc link tới nguồn. Đừng gửi ảnh người khác khi chưa được họ đồng ý. / Describe it or link a source.
+    validations:
+      required: true
+  - type: dropdown
+    id: background
+    attributes:
+      label: Bạn dùng ngôn ngữ ký hiệu Việt Nam? / Do you use Vietnamese Sign Language?
+      options:
+        - Có, hằng ngày / Yes, daily
+        - Có, đang học / Learning
+        - Không / No
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Vùng / Region
+      placeholder: TP.HCM, Hà Nội, Hải Phòng...
