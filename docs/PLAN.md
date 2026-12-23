@@ -4,7 +4,14 @@ Free, in-browser **Vietnamese sign language (VSL) demo / learning tool** (never 
 
 ## Direction (2026-12-12): fingerspelling text composer
 
-**Status:** Phase 0 done. No letter classifier exists: `lib/classify.ts` is a stub (returns `null`, `classifierReady = false`). Nothing below is built yet.
+**Status (2026-12-23):** Phases A and C are built, and the code part of B and D. Left: recordings (C5), the tuning and live test that need them (D2, D3), the GIF, and a VSL reviewer (B3). Steps: [protocol.md](protocol.md).
+
+**Decided 2026-12-23, from the chart in Circular 17/2020/TT-BGDĐT (appendix, page 4):**
+
+- 23 letters have their own static handshape: A B C D Đ E G H I K L M N O P Q R S T U V X Y. Â Ê Ô are letter + `mũ`, Ơ Ư are letter + `móc`, Ă is letter + `trăng`.
+- `mũ` and `móc` are static, so they are classes. `trăng` and the five tones move, so v1 has them as on-screen buttons. Classes: 23 + 2 + `other` = 26, not 30.
+- The chart is a **national** standard, not region-labelled. The UI therefore no longer says "Southern". Owner: confirm with a Southern signer, or change the classes in `data/alphabet.json`.
+- KNN and evaluation live in `scripts/train.py` (scikit-learn), so `lib/knn.ts`, `lib/eval.ts` and `lib/mlp.ts` were not needed. No scale or mirror augmentation: normalisation removes both.
 
 ### Goal
 
@@ -86,26 +93,26 @@ A person types Vietnamese text in the browser by fingerspelling Southern VSL let
 Owner tags: `designer`, `coder`, `senior`, `docs`. `[DESIGN]` and `[SENIOR]` mark those steps. **you** = manual steps (recording, source checks, decisions).
 
 **Phase A: composer shell (no model)**
-- [ ] A1. [DESIGN] Editor and toolbar layout; states: loading, no model, denied, error; 375 px. Owner: `designer`.
-- [ ] A2. `lib/compose.ts` hold rules and unit tests. Owner: `coder`.
-- [ ] A3. [SENIOR] Review hold logic and rAF / strict-mode cleanup. Owner: `senior`.
-- [ ] A4. Wire editor: append, space, backspace, newline, clear (confirm), copy, .txt download; remove chat log. Owner: `coder`.
-- [ ] A5. Dev-only key fallback into the hold logic. Owner: `coder`.
+- [x] A1. [DESIGN] Editor and toolbar layout; states: loading, no model, denied, error; 375 px. Owner: `designer`.
+- [x] A2. `lib/compose.ts` hold rules and unit tests. Owner: `coder`.
+- [x] A3. [SENIOR] Review hold logic and rAF / strict-mode cleanup. Owner: `senior`.
+- [x] A4. Wire editor: append, space, backspace, newline, clear (confirm), copy, .txt download; remove chat log. Owner: `coder`.
+- [x] A5. Dev-only key fallback into the hold logic. Owner: `coder`.
 
 **Phase B: alphabet and marks (blocks Phase C)**
-- [ ] B1. Check Asian Signbank coverage, licence and per-letter videos (link out only). Owner: **you**. Then write `data/alphabet.json` (letter, `sourceUrl`, `sourceRegion`, handshape text, `verified: false`). Owner: `docs`.
-- [ ] B2. Decide diacritic and tone input (options above). Owner: **you** decides; `designer` [DESIGN] for the picker.
+- [x] B1. (Done from the national chart instead of Asian Signbank, see Status.) Check Asian Signbank coverage, licence and per-letter videos (link out only). Owner: **you**. Then write `data/alphabet.json` (letter, `sourceUrl`, `sourceRegion`, handshape text, `verified: false`). Owner: `docs`.
+- [x] B2. Decide diacritic and tone input (options above). Owner: **you** decides; `designer` [DESIGN] for the picker.
 - [ ] B3. Start VSL reviewer outreach, with a date. Owner: **you**.
 
 **Phase C: classifier (old Phase 1)**
-- [ ] C1. Feature tests (mirror, scale, translation); choose worldLandmarks vs image landmarks by leave-one-session-out. Owner: `coder`, `senior` review.
-- [ ] C2. [DESIGN] `/collect` for your sessions: consent, countdown, per-letter counts, JSON export. Owner: `coder`.
-- [ ] C3. [SENIOR] Trainer `scripts/train.py`: KNN and MLP, leave-one-session-out, confusion matrix, JSON export. Owner: `senior`.
-- [ ] C4. [SENIOR] TS forward pass `lib/mlp.ts` plus parity test against Python (max diff 1e-4 on 50 frames). Owner: `senior`.
+- [x] C1. Feature tests (mirror, scale, translation); choose worldLandmarks vs image landmarks by leave-one-session-out. Owner: `coder`, `senior` review.
+- [x] C2. [DESIGN] `/collect` for your sessions: consent, countdown, per-letter counts, JSON export. Owner: `coder`.
+- [x] C3. [SENIOR] Trainer `scripts/train.py`: KNN and MLP, leave-one-session-out, confusion matrix, JSON export. Owner: `senior`.
+- [x] C4. [SENIOR] TS forward pass `lib/mlp.ts` plus parity test against Python (max diff 1e-4 on 50 frames). Owner: `senior`.
 - [ ] C5. Record 5+ sessions, with the final session held back. Owner: **you**.
 
 **Phase D: live input**
-- [ ] D1. Real `classify()` loading the JSON; keep the stub when the JSON is missing. Owner: `coder`.
+- [x] D1. Real `classify()` loading the JSON; keep the stub when the JSON is missing. Owner: `coder`.
 - [ ] D2. Tune threshold and margin on eval sessions only; run the final session once. Owner: `senior`, **you**.
 - [ ] D3. Live test: 60 s no-sign clip, then type a sample sentence. Owner: **you**.
 
@@ -116,8 +123,8 @@ Owner tags: `designer`, `coder`, `senior`, `docs`. `[DESIGN]` and `[SENIOR]` mar
 
 ### Blocked / unclear
 
-- [ ] Alphabet source: which letters and handshapes does a Southern source show, and are the diacritic letters separate handshapes? Blocks Phase C.
-- [ ] Tones: approve the on-screen tone row (proposal), or wait for a source?
+- [ ] Do Southern signers use the national chart's handshapes? Does not block recording, but a "no" means re-recording those letters.
+- [x] Tones: on-screen row (they are moving signs in the chart).
 - [ ] Hold time: keep 1 s per letter (spec), or try 0.8 s after a user test?
 - [ ] Public composer before a VSL reviewer signs off? Proposal: yes, as a demo with the disclaimer and `verified: false` letters.
 - [ ] Keep the draft across reloads (localStorage)? Proposal: no in v1.

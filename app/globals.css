@@ -12,7 +12,6 @@
   --color-fg-3: #8a8a8a;
   --color-amber: #ffb020;
   --color-burnt: #c25e00; /* fills only, never text */
-  --color-sim: #a3a3a3; /* similarity text, paired with an amber dot */
   --color-danger: #f2a0a0; /* error state only */
   --color-line: rgb(255 255 255 / 0.08);
   --font-sans: var(--font-geist-sans);

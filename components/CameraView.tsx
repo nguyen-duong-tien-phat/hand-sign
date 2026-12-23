@@ -1,63 +1,44 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { startCamera } from "@/lib/camera";
-import { classify, classifierReady } from "@/lib/classify";
+import CameraStage from "./CameraStage";
+import { HandGhost, Svg } from "./icons";
+import alphabet from "@/data/alphabet.json";
+import { classify, loadModel, type Model } from "@/lib/classify";
+import { applyMark, initialState, insert, progress, step, type ComposeState, type Mark, type Sample } from "@/lib/compose";
+import type { Frame } from "@/lib/dataset";
+import { downloadFile } from "@/lib/download";
 
-import { initialState, progress, step as composeStep, type ComposeState } from "@/lib/compose";
-
-type Status = "loading" | "ready" | "denied" | "error" | "model" | "runtime";
-type Letter = { letter: string; similarity: number; second?: number };
 const DEV = process.env.NODE_ENV !== "production";
 type Copy = "ok" | "fail" | null;
 
-const pct = (s: number) => `${Math.round(s * 100)}%`;
+const MARK_KEYS: [Mark, string][] = [
+  ["mũ", "Â"], ["trăng", "Ă"], ["móc", "Ơ"], ["sắc", "Á"], ["huyền", "À"], ["hỏi", "Ả"], ["ngã", "Ã"], ["nặng", "Ạ"],
+];
 
 export default function CameraView() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const holdBarRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [attempt, setAttempt] = useState(0); // bump to restart camera + model
-  const [status, setStatus] = useState<Status>("loading");
-  const [stats, setStats] = useState({ fps: 0, ms: 0, lost: 0, hand: "-", seen: false });
-  const [live, setLive] = useState<(Letter & { committed: boolean }) | null>(null);
-  const [delegate, setDelegate] = useState("-");
+  const [delegate, setDelegate] = useState<string | null>(null); // null while the camera is not running
+  const [model, setModel] = useState<Model | null | "loading" | "error">("loading");
+  const [stats, setStats] = useState({ fps: 0, ms: 0, lost: 0, hand: "—", seen: false });
+  const [live, setLive] = useState<(Sample & { committed: boolean }) | null>(null);
   const [text, setText] = useState("");
   const [copied, setCopied] = useState<Copy>(null);
+  // counters and hold logic live in a plain object: setState 30x/s would re-render for nothing
+  const meter = useRef({
+    lost: 0, win: 0, winMs: 0, winStart: 0, hand: "—", seen: false,
+    c: initialState as ComposeState, key: null as string | null,
+  });
 
   useEffect(() => {
-    const video = videoRef.current!;
-    const canvas = canvasRef.current!;
-    const ac = new AbortController();
-    let cancelled = false;
-    let raf = 0;
-    let stopCam: (() => void) | undefined;
-    let landmarker: { close(): void } | undefined;
-    // counters and hold logic live in a plain object: setState 30x/s would re-render for nothing
-    const m = {
-      frames: 0, lost: 0, win: 0, winMs: 0, winStart: performance.now(), hand: "—", seen: false,
-      c: initialState as ComposeState, key: null as string | null,
-    };
+    loadModel().then(setModel, () => setModel("error"));
+  }, []);
 
-    // dev-only stand-in for the missing classifier: hold a letter key to feed it into the same hold logic
-    let offKey: (() => void) | undefined;
-    if (DEV) {
-      const onKey = (down: boolean) => (e: KeyboardEvent) => {
-        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/\p{L}/u.test(e.key)) return;
-        m.key = down ? e.key.toUpperCase() : null;
-      };
-      const kd = onKey(true);
-      const ku = onKey(false);
-      window.addEventListener("keydown", kd);
-      window.addEventListener("keyup", ku);
-      offKey = () => {
-        window.removeEventListener("keydown", kd);
-        window.removeEventListener("keyup", ku);
-      };
-    }
-
+  useEffect(() => {
+    const m = meter.current;
+    m.winStart = performance.now();
     const timer = setInterval(() => {
       const now = performance.now();
       setStats({
@@ -71,86 +52,44 @@ export default function CameraView() {
       m.win = m.winMs = 0;
       m.winStart = now;
     }, 500);
+    return () => clearInterval(timer);
+  }, []);
 
-    (async () => {
-      let step: "camera" | "model" = "camera";
-      try {
-        const stop = await startCamera(video, ac.signal);
-        if (!stop) return;
-        stopCam = stop;
-        step = "model";
-        const { createLandmarker, DrawingUtils, HandLandmarker } = await import("@/lib/mediapipe");
-        const { landmarker: lm, delegate } = await createLandmarker();
-        if (cancelled) return lm.close();
-        setDelegate(delegate);
-        landmarker = lm;
-
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d")!;
-        const draw = new DrawingUtils(ctx);
-        let lastTime = -1;
-        setStatus("ready");
-
-        const loop = () => {
-          raf = requestAnimationFrame(loop);
-          try {
-          // rAF can fire faster than the camera: skip if there is no new video frame
-          if (video.readyState < 2 || video.currentTime === lastTime) return;
-          lastTime = video.currentTime;
-
-          const t0 = performance.now();
-          const res = lm.detectForVideo(video, t0);
-          m.winMs += performance.now() - t0;
-          m.win++;
-          m.frames++;
-
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          const hand = res.landmarks[0];
-          m.seen = !!hand;
-          let pred: Letter | null = null;
-          if (hand) {
-            draw.drawConnectors(hand, HandLandmarker.HAND_CONNECTIONS, { color: "rgba(255,255,255,0.8)", lineWidth: 3 });
-            draw.drawLandmarks(hand, { color: "#ffb020", radius: 3 });
-            const h = res.handedness[0][0];
-            m.hand = h.categoryName === "Left" ? "trái" : "phải";
-            pred = classify(hand);
-          } else {
-            m.lost++;
-            m.hand = "—";
-          }
-
-          if (DEV && m.key) pred = { letter: m.key, similarity: 1 };
-          const tMs = video.currentTime * 1000;
-          const r = composeStep(m.c, pred, tMs);
-          m.c = r.state;
-          if (r.commit) setText((t) => t + r.commit);
-          const bar = holdBarRef.current; // re-read: the element remounts when status changes
-          if (bar) bar.style.transform = `scaleX(${progress(m.c, tMs)})`;
-          } catch {
-            cancelAnimationFrame(raf);
-            stopCam?.(); // safe to repeat in cleanup
-            setStatus("runtime");
-          }
-        };
-        loop();
-      } catch (e) {
-        if (cancelled) return;
-        if (step === "model") stopCam?.();
-        setStatus(step === "model" ? "model" : e instanceof Error && e.name === "NotAllowedError" ? "denied" : "error");
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      ac.abort();
-      cancelAnimationFrame(raf);
-      clearInterval(timer);
-      offKey?.();
-      landmarker?.close();
-      stopCam?.();
+  // dev-only stand-in for the classifier: hold a letter key to feed it into the same hold logic
+  useEffect(() => {
+    if (!DEV) return;
+    const onKey = (down: boolean) => (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/\p{L}/u.test(e.key)) return;
+      meter.current.key = down ? e.key.toUpperCase() : null;
     };
-  }, [attempt]);
+    const kd = onKey(true);
+    const ku = onKey(false);
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    return () => {
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+    };
+  }, []);
+
+  const trained = model !== null && typeof model === "object";
+
+  const onFrame = (f: Frame) => {
+    const m = meter.current;
+    m.win++;
+    m.winMs += f.ms;
+    m.seen = !!f.hand;
+    m.hand = !f.hand ? "—" : f.hand.left ? "trái" : "phải";
+    if (!f.hand) m.lost++;
+
+    let pred = trained && f.hand ? classify(model, f.hand, f.width, f.height) : null;
+    if (DEV && m.key) pred = { letter: m.key, similarity: 1 };
+    const { state, commit } = step(m.c, pred, f.t);
+    m.c = state;
+    if (commit) setText((t) => insert(t, commit));
+    const bar = holdBarRef.current; // re-read: the element remounts when the camera restarts
+    if (bar) bar.style.transform = `scaleX(${progress(state, f.t)})`;
+  };
 
   useEffect(() => {
     const d = docRef.current;
@@ -158,19 +97,12 @@ export default function CameraView() {
   }, [text, live?.letter]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
-  const retry = () => {
-    setStatus("loading");
-    setAttempt((a) => a + 1);
-  };
   const append = (c: string) => setText((t) => t + c);
   const backspace = () => setText((t) => [...t].slice(0, -1).join(""));
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "van-ban.txt";
-    a.click();
-    URL.revokeObjectURL(url);
+  // BOM: without it Windows Notepad may misread the diacritics
+  const download = () => downloadFile("van-ban.txt", "text/plain;charset=utf-8", "\u{FEFF}" + text);
+  const clear = () => {
+    if (confirm("Xóa toàn bộ văn bản?")) setText("");
   };
   const copy = async () => {
     let result: Copy = "ok";
@@ -184,17 +116,16 @@ export default function CameraView() {
     copyTimer.current = setTimeout(() => setCopied(null), 2000);
   };
 
-  const ready = status === "ready";
+  const ready = delegate !== null;
   const empty = !text;
-  const pending = live && !live.committed ? live : null;
-  const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors duration-100 motion-reduce:transition-none";
+  const pending = ready && live && !live.committed ? live : null;
   const paragraphs = text.split("\n");
   const dash = (v: string | number) => (ready ? v : "—");
 
   return (
     <main className="h-dvh w-full overflow-hidden bg-panel">
-      <div className="flex h-full w-full">
-        <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-full w-full flex-col md:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex flex-none items-center gap-2 px-4 pt-3">
             <svg viewBox="0 0 128 128" width="24" height="24" aria-hidden>
               <rect width="128" height="128" rx="28" fill="#161617" stroke="#2a2a2c" strokeWidth="3" />
@@ -209,7 +140,7 @@ export default function CameraView() {
           <div
             role="group"
             aria-label="Thông số kỹ thuật"
-            className="mx-4 mb-2 mt-3 flex h-9 flex-none items-center justify-start gap-4 self-stretch overflow-hidden whitespace-nowrap rounded-xl bg-surface px-3 font-mono text-xs tabular-nums"
+            className="mx-4 mb-2 mt-3 hidden h-9 flex-none items-center justify-start gap-4 self-stretch overflow-hidden whitespace-nowrap sm:flex rounded-xl bg-surface px-3 font-mono text-xs tabular-nums"
           >
             <Spec w="w-[8ch]" k="FPS" v={dash(stats.fps)} />
             <Divider />
@@ -219,76 +150,31 @@ export default function CameraView() {
             <Divider />
             <Spec w="w-[9ch]" k="Tay" v={ready && stats.seen ? stats.hand : "—"} />
             <Divider />
-            <Spec w="w-[13ch]" k="Bộ xử lý" v={dash(delegate)} />
+            <Spec w="w-[13ch]" k="Bộ xử lý" v={delegate ?? "—"} />
           </div>
 
-          <section aria-label="Camera" className="relative mx-4 min-h-0 flex-1 overflow-hidden rounded-2xl bg-surface">
-            <div className={`absolute inset-0 -scale-x-100 ${ready ? "" : "invisible"}`}>
-              <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-contain opacity-60" />
-              <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-contain" />
-            </div>
-
-            {status === "loading" && <Overlay status ghost title="Đang tải mô hình nhận diện" body="Khoảng 10 MB, chỉ tải lần đầu" />}
-            {status === "denied" && (
-              <Overlay
-                status
-                icon={<Svg size={24}><path d="M3 3l18 18" /><path d="M9 5h6l1.5 2H20a1 1 0 0 1 1 1v9M3 8v10a1 1 0 0 0 1 1h13" /></Svg>}
-                title="Chưa có quyền dùng camera"
-                body="Bấm ổ khóa cạnh thanh địa chỉ, chọn Camera, rồi Cho phép. Video chỉ xử lý trên máy bạn."
-              >
-                <Retry onClick={retry} btn={btn} />
-              </Overlay>
-            )}
-            {status === "error" && (
-              <Overlay
-                status
-                danger
-                icon={ALERT}
-                title="Không bật được camera"
-                body="Camera đang được ứng dụng khác dùng, hoặc không tìm thấy. Đóng ứng dụng đó rồi thử lại."
-              >
-                <Retry onClick={retry} btn={btn} />
-                <button type="button" onClick={() => location.reload()} className={`${btn} text-fg ring-1 ring-inset ring-white/15`}>
-                  Tải lại trang
-                </button>
-              </Overlay>
-            )}
-            {status === "runtime" && (
-              <Overlay status danger icon={ALERT} title="Nhận diện bị gián đoạn" body="Có lỗi khi xử lý hình từ camera. Thử lại để khởi động lại.">
-                <Retry onClick={retry} btn={btn} />
-              </Overlay>
-            )}
-            {status === "model" && (
-              <Overlay status danger icon={ALERT} title="Không tải được mô hình nhận diện" body="Kiểm tra kết nối hoặc dung lượng trống rồi thử lại.">
-                <Retry onClick={retry} btn={btn} />
-              </Overlay>
-            )}
-            {ready && !stats.seen && <Overlay guide chip title="Đưa tay vào khung" body="Cách camera 50–70 cm, thấy rõ cẳng tay, nền đơn giản" />}
-
-            {ready && (
-              <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-xl bg-black/55 px-3 py-2">
-                <span className="min-w-8 text-[32px] font-medium leading-9">{live?.letter ?? "–"}</span>
-                <div className="text-xs leading-4">
-                  {live ? (
-                    <p className="font-mono text-sim">giống {pct(live.similarity)}</p>
-                  ) : (
-                    !classifierReady && <p className="text-fg-2">Chưa có mô hình chữ cái</p>
-                  )}
-                  <div className="mt-1 h-1 w-24 overflow-hidden rounded-sm bg-white/10">
-                    <div ref={holdBarRef} className="h-1 origin-left bg-amber" />
-                  </div>
+          <CameraStage onFrame={onFrame} onReady={setDelegate} guide={!stats.seen}>
+            <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-xl bg-black/55 px-3 py-2">
+              <span className="min-w-8 text-[32px] font-medium leading-9">{live?.letter ?? "–"}</span>
+              <div className="text-xs leading-4 text-fg-2">
+                {model === null && <p>Chưa có mô hình nhận dạng</p>}
+                {model === "error" && <p>Không tải được mô hình chữ cái, hãy tải lại trang</p>}
+                {DEV && live && <p className="font-mono">{Math.round(live.similarity * 100)}%</p>}
+                <div className="mt-1 h-1 w-24 overflow-hidden rounded-sm bg-white/10">
+                  <div ref={holdBarRef} className="h-1 origin-left scale-x-0 bg-amber" />
                 </div>
               </div>
-            )}
-          </section>
+            </div>
+          </CameraStage>
 
           <p className="flex-none px-4 pb-3 pt-2 text-xs text-fg-3">
-            Demo chưa kiểm duyệt, VSL miền Nam, không phải công cụ dịch. Kết quả từ một người ký, chưa kiểm tra trên người khác.
+            Demo chưa được người dùng ngôn ngữ ký hiệu kiểm duyệt, không phải công cụ dịch. Kết quả từ một người ký, chưa kiểm tra trên người khác. Hình tay theo{" "}
+            <a href={alphabet.source.url} target="_blank" rel="noreferrer" className="underline">bảng chữ cái Thông tư 17/2020</a>.
             {DEV && " [dev] Giữ một phím chữ 1 giây để thay cho mô hình."}
           </p>
         </div>
 
-        <section aria-label="Văn bản" className="flex w-[400px] flex-none flex-col bg-surface shadow-[inset_1px_0_0_var(--color-line)]">
+        <section aria-label="Văn bản" className="flex h-[48dvh] w-full flex-none flex-col bg-surface shadow-[inset_0_1px_0_var(--color-line)] md:h-auto md:w-[400px] md:shadow-[inset_1px_0_0_var(--color-line)]">
           <div className="flex flex-none items-center gap-2 px-4 pt-3">
             <h2 className="text-base font-medium">Văn bản</h2>
             <span className="font-mono text-xs text-fg-3">{[...text].length} ký tự</span>
@@ -333,6 +219,25 @@ export default function CameraView() {
             </div>
           )}
 
+          <div role="group" aria-label="Dấu cho chữ gần nhất" className="flex flex-none px-3 pt-1">
+            {MARK_KEYS.map(([mark, sample]) => {
+              const unusable = applyMark(text, mark) === text;
+              return (
+                <button
+                  key={mark}
+                  type="button"
+                  title={`Dấu ${mark}`}
+                  aria-label={`Dấu ${mark}`}
+                  aria-disabled={unusable}
+                  onClick={() => setText((t) => applyMark(t, mark))}
+                  className={`h-11 min-w-0 flex-1 rounded-lg text-base text-fg-2 ${unusable ? "cursor-not-allowed opacity-40" : "hover:bg-white/[0.06]"}`}
+                >
+                  {sample}
+                </button>
+              );
+            })}
+          </div>
+
           <div role="toolbar" aria-label="Công cụ soạn văn bản" className="flex flex-none items-center px-3 pb-2 pt-1">
             <IconBtn label="Thêm khoảng trắng" disabled={empty} onClick={() => append(" ")}>
               <path d="M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1" />
@@ -344,7 +249,7 @@ export default function CameraView() {
             <IconBtn label="Xuống dòng" disabled={empty} onClick={() => append("\n")}>
               <path d="M20 4v7a4 4 0 0 1-4 4H4M9 10l-5 5 5 5" />
             </IconBtn>
-            <IconBtn label="Xóa hết" disabled={empty} onClick={() => setText("")}>
+            <IconBtn label="Xóa hết" disabled={empty} onClick={clear}>
               <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6" />
             </IconBtn>
             <span className="flex-1" />
@@ -371,71 +276,6 @@ export default function CameraView() {
         </section>
       </div>
     </main>
-  );
-}
-
-const ALERT = (
-  <Svg size={24}>
-    <path d="M12 4 3 20h18z" />
-    <path d="M12 10v4M12 17h.01" />
-  </Svg>
-);
-
-function Overlay({ title, body, danger, status, icon, ghost, guide, chip, children }: {
-  title: string; body?: string; danger?: boolean; status?: boolean; icon?: React.ReactNode; ghost?: boolean; guide?: boolean; chip?: boolean; children?: React.ReactNode;
-}) {
-  return (
-    <div role={status ? "status" : undefined} className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-      {guide && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-[22%] inset-y-[15%]">
-          {["left-0 top-0 border-l border-t rounded-tl-lg", "right-0 top-0 border-r border-t rounded-tr-lg", "left-0 bottom-0 border-l border-b rounded-bl-lg", "right-0 bottom-0 border-r border-b rounded-br-lg"].map((c) => (
-            <span key={c} className={`absolute size-6 border-amber/70 ${c}`} />
-          ))}
-        </div>
-      )}
-      {ghost && <HandGhost size={151} opacity={0.3} />}
-      {icon && <span className={danger ? "text-danger" : "text-fg-2"}>{icon}</span>}
-      {chip ? (
-        <div className="relative flex flex-col gap-1 rounded-xl bg-black/55 px-3 py-2">
-          <p className="text-base font-medium">{title}</p>
-          {body && <p className="text-sm text-fg-2">{body}</p>}
-        </div>
-      ) : (
-        <>
-          <p className={children ? "text-xl font-medium" : "text-base font-medium"}>{title}</p>
-          {body && <p className="max-w-80 text-sm text-fg-2">{body}</p>}
-        </>
-      )}
-      {children && <div className="flex gap-2">{children}</div>}
-    </div>
-  );
-}
-
-function Retry({ onClick, btn }: { onClick: () => void; btn: string }) {
-  return (
-    <button type="button" onClick={onClick} className={`${btn} bg-fg text-panel`}>
-      <Svg size={16}>
-        <path d="M20 5v5h-5M4 19v-5h5" />
-        <path d="M5.5 9A7 7 0 0 1 18 7l2 3M18.5 15A7 7 0 0 1 6 17l-2-3" />
-      </Svg>
-      Thử lại
-    </button>
-  );
-}
-
-function Svg({ size, children }: { size: number; children: React.ReactNode }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="flex-none">
-      {children}
-    </svg>
-  );
-}
-
-function HandGhost({ size, opacity }: { size: number; opacity: number }) {
-  return (
-    <svg viewBox="-3 1 114 114" width={size} height={size} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ opacity }}>
-      <path stroke="#fff" strokeWidth="1.6" d="M60 106 44 90 30 78 18 66 8 52M60 106 42 66 40 44 39 28 38 12M58 60 60 46 54 52 52 62M74 64 76 50 70 56 68 66M60 106 88 74 94 58 98 44 101 31M42 66 58 60 74 64 88 74" />
-    </svg>
   );
 }
 
